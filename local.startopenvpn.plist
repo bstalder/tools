@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  LaunchAgent: keep startopenvpn.sh running in loop mode.
+  Install: cp to ~/Library/LaunchAgents/ and
+           launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.startopenvpn.plist
+  See README.md, "Run automatically at login".
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>local.startopenvpn</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/bstalder/WORK/tools/startopenvpn.sh</string>
+        <string>--loop</string>
+    </array>
+
+    <!-- launchd's default PATH is /usr/bin:/bin:/usr/sbin:/sbin; add MacPorts,
+         the 1Password pkg location, and Homebrew so op/openvpn2 are found. -->
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/opt/local/bin:/opt/local/sbin:/usr/local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    </dict>
+
+    <!-- Start at login / on bootstrap, and restart whenever the script exits. -->
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+
+    <!-- Minimum seconds between starts. Only bites when the script gives up
+         after 3 rapid failures (bad credentials, server down): it then waits
+         out the rest of this interval before retrying. Keep it longer than
+         the server's failed-login lockout window. -->
+    <key>ThrottleInterval</key>
+    <integer>900</integer>
+
+    <!-- Time allowed for openvpn to tear down cleanly on stop before SIGKILL. -->
+    <key>ExitTimeOut</key>
+    <integer>30</integer>
+
+    <key>StandardOutPath</key>
+    <string>/Users/bstalder/Library/Logs/startopenvpn.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/bstalder/Library/Logs/startopenvpn.log</string>
+</dict>
+</plist>

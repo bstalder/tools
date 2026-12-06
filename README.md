@@ -195,6 +195,48 @@ tunnel drops, the script fetches a fresh OTP and reconnects (you'll get a
 1Password approval prompt once per cycle). Three rapid failures in a row
 abort the loop rather than hammering the server. Stop it with Ctrl-C.
 
+### Run automatically at login (launchd)
+
+`local.startopenvpn.plist` is a LaunchAgent that runs
+`startopenvpn.sh --loop` at login and restarts it if it ever exits. It needs
+the sudoers rule from Setup step 3, since there is no terminal to type a
+sudo password into. Check the rule with
+`sudo -n /opt/local/sbin/openvpn2 --version` — it must not prompt.
+
+Edit the paths in the plist if your username or checkout location differ,
+then install and start it:
+
+```
+cp local.startopenvpn.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.startopenvpn.plist
+```
+
+Day-to-day:
+
+```
+tail -f ~/Library/Logs/startopenvpn.log                    # watch it
+launchctl print gui/$(id -u)/local.startopenvpn | grep -E 'state|pid|last exit'
+launchctl kickstart -k gui/$(id -u)/local.startopenvpn     # force a fresh connect
+launchctl bootout gui/$(id -u)/local.startopenvpn          # stop until next login
+```
+
+To remove it for good, `bootout` and then delete the plist from
+`~/Library/LaunchAgents/`.
+
+How reconnects work:
+
+- Short drops (sleep/wake, Wi-Fi changes) are handled inside openvpn: it
+  re-establishes the tunnel by itself, re-authenticating with the session
+  token the server issued (OpenVPN Access Server does this).
+- When the server ends the session (e.g. the 24h cycle) or rejects the
+  token, openvpn exits on `AUTH_FAILED`, and the loop fetches a fresh OTP
+  and reconnects. That fetch triggers a 1Password approval prompt, so the
+  tunnel stays down until you approve it.
+- If the loop gives up (3 rapid failures), launchd restarts it no sooner
+  than `ThrottleInterval` (15 min) after the previous start.
+- `launchctl bootout` sends SIGTERM; the script passes it on to openvpn, so
+  routes are torn down cleanly.
+
 ### Security notes
 
 - **Never commit your `.ovpn` profile** — user-locked profiles contain
