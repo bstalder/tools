@@ -17,8 +17,8 @@
 set -euo pipefail
 
 # ---- Configuration — edit the defaults or override via environment ----
-OP_BIN="${OP_BIN:-$(command -v op || echo /opt/local/bin/op)}"
-OPENVPN_BIN="${OPENVPN_BIN:-$(command -v openvpn2 || command -v openvpn || echo /opt/local/sbin/openvpn2)}"
+OP_BIN="${OP_BIN:-$(command -v op || echo /opt/homebrew/bin/op)}"
+OPENVPN_BIN="${OPENVPN_BIN:-$(command -v openvpn2 || command -v openvpn || echo /opt/homebrew/sbin/openvpn)}"
 VPN_PROFILE="${VPN_PROFILE:-$HOME/.config/profile-userlocked.ovpn}"
 VPN_AUTHFILE="${VPN_AUTHFILE:-$HOME/.openvpnauth.txt}"   # line 1: username, line 2: password
 OP_ITEM="${OP_ITEM:-lsstovpn}"                           # 1Password item holding the TOTP

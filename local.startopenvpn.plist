@@ -17,12 +17,19 @@
         <string>--loop</string>
     </array>
 
-    <!-- launchd's default PATH is /usr/bin:/bin:/usr/sbin:/sbin; add MacPorts,
-         the 1Password pkg location, and Homebrew so op/openvpn2 are found. -->
+    <!-- launchd's default PATH is /usr/bin:/bin:/usr/sbin:/sbin; add
+         Homebrew (1password-cli cask) and the 1Password pkg location so op
+         is found (add /opt/local/bin if op comes from MacPorts).
+         OPENVPN_BIN pins Homebrew's openvpn (the symlink follows
+         `brew upgrade`), so another openvpn on PATH can't take over. -->
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>/opt/local/bin:/opt/local/sbin:/usr/local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <key>OPENVPN_BIN</key>
+        <string>/opt/homebrew/sbin/openvpn</string>
+        <key>VPN_PROFILE</key>
+        <string>/Users/bstalder/.config/profile-userlocked.ovpn</string>
     </dict>
 
     <!-- Start at login / on bootstrap, and restart whenever the script exits. -->

@@ -238,9 +238,11 @@ the sudoers rule from Setup step 4, since there is no terminal to type a
 sudo password into. Check the rule with `sudo -n <openvpn path> --version`
 — it must not prompt.
 
-The plist doesn't set `VPN_PROFILE` etc., so the script's defaults apply;
-add them to its `EnvironmentVariables` if yours differ (likewise
-`OP_ACCOUNT` if the 1Password app has several accounts). Edit the paths in
+The plist pins `OPENVPN_BIN` to Homebrew's `/opt/homebrew/sbin/openvpn`
+and `VPN_PROFILE` to `~/.config/profile-userlocked.ovpn`; the other
+variables use the script's defaults. Add them to its `EnvironmentVariables`
+if yours differ (likewise `OP_ACCOUNT` if the 1Password app has several
+accounts). Edit the paths in
 the plist if your username or checkout location differ, then install and
 start it:
 
