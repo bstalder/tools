@@ -147,9 +147,9 @@ permissions and deleted when openvpn exits.
 
 ### Prerequisites
 
-- OpenVPN 2.x client (`openvpn` or MacPorts' `openvpn2`)
-- [1Password CLI](https://developer.1password.com/docs/cli/) (`op`),
-  signed in / integrated with the desktop app
+- OpenVPN 2.x client (MacPorts' `openvpn2` or Homebrew's `openvpn`)
+- [1Password CLI](https://developer.1password.com/docs/cli/) (`op`) and
+  the 1Password desktop app, with CLI integration turned on (Setup step 2)
 - A 1Password item containing the TOTP secret for your VPN account
 - Your `.ovpn` profile, with `static-challenge` in the default `scrv1`
   format (if your server uses `concat` format, adapt the `printf` in
@@ -157,31 +157,66 @@ permissions and deleted when openvpn exits.
 
 ### Setup
 
-1. Create a credentials file (e.g. `~/.openvpnauth.txt`) with your VPN
-   username on line 1 and password on line 2, and lock it down:
+1. Create a credentials file (default `~/.openvpnauth.txt`) with your VPN
+   username on line 1 and password on line 2 — the password only, not the
+   OTP. This zsh snippet keeps the password off the screen and out of
+   shell history:
 
    ```
+   umask 077
+   read -r "u?VPN username: "
+   read -rs "p?VPN password: "; echo
+   printf '%s\n%s\n' "$u" "$p" > ~/.openvpnauth.txt
+   unset u p
    chmod 600 ~/.openvpnauth.txt
    ```
 
-2. Edit the configuration block at the top of the script, or override via
+   Put the `.ovpn` profile outside the repo too (default
+   `~/.config/profile-userlocked.ovpn`) and `chmod 600` it.
+
+2. Connect the 1Password CLI to the desktop app:
+
+   - In 1Password, **Settings → Developer → Integrate with 1Password
+     CLI**. Turning on **Settings → Security → Touch ID** makes the daily
+     approval one tap.
+   - Don't use `op account add` / `eval $(op signin)`. A manually added
+     account makes `op` expect its own session token and skip the app
+     ("You are not currently signed in", no prompt). If you already added
+     one, `op account forget <shorthand>`.
+   - macOS may block `op` from reading 1Password's app data, so it thinks
+     the app isn't installed (`op account list` is empty; `op whoami
+     --debug` shows `settings.json: operation not permitted`). Grant your
+     terminal app **Full Disk Access** in System Settings → Privacy &
+     Security, then restart the terminal.
+   - Check it: `op item get --otp lsstovpn` should pop up a 1Password
+     approval and print a code.
+
+3. Edit the configuration block at the top of the script, or override via
    environment variables:
 
-   | Variable       | Meaning                                    |
-   |----------------|--------------------------------------------|
-   | `OP_BIN`       | path to the 1Password CLI                  |
-   | `OPENVPN_BIN`  | path to the openvpn binary                 |
-   | `VPN_PROFILE`  | path to your `.ovpn` profile               |
-   | `VPN_AUTHFILE` | path to the username/password file         |
-   | `OP_ITEM`      | 1Password item name holding the TOTP       |
+   | Variable       | Meaning                              | Default                              |
+   |----------------|--------------------------------------|--------------------------------------|
+   | `OP_BIN`       | path to the 1Password CLI            | `op` on `PATH`                       |
+   | `OPENVPN_BIN`  | path to the openvpn binary           | `openvpn2`, then `openvpn` on `PATH` |
+   | `VPN_PROFILE`  | path to your `.ovpn` profile         | `~/.config/profile-userlocked.ovpn`  |
+   | `VPN_AUTHFILE` | path to the username/password file   | `~/.openvpnauth.txt`                 |
+   | `OP_ITEM`      | 1Password item name holding the TOTP | `lsstovpn`                           |
 
-3. (Optional, needed for `--loop`) Let openvpn start without a sudo
-   password prompt by adding a narrowly-scoped sudoers rule via
-   `sudo visudo`:
+4. (Optional, needed for `--loop` and launchd) Let openvpn start without
+   a sudo password prompt by adding a narrowly-scoped sudoers rule via
+   `sudo visudo`, using the path `command -v openvpn2 || command -v
+   openvpn` prints:
 
    ```
-   yourusername ALL=(root) NOPASSWD: /opt/local/sbin/openvpn2
+   yourusername ALL=(root) NOPASSWD: /opt/local/sbin/openvpn2      # MacPorts
+   yourusername ALL=(root) NOPASSWD: /opt/homebrew/sbin/openvpn    # Homebrew
    ```
+
+   Caveat for Homebrew: `/opt/homebrew` is owned by your user, so anything
+   running as you could replace that binary and run it as root without a
+   password. MacPorts' `/opt/local` is root-owned and doesn't have this
+   problem; alternatively copy the binary somewhere root-owned and point
+   the rule and `OPENVPN_BIN` there.
 
 ### Usage
 
@@ -199,12 +234,15 @@ abort the loop rather than hammering the server. Stop it with Ctrl-C.
 
 `local.startopenvpn.plist` is a LaunchAgent that runs
 `startopenvpn.sh --loop` at login and restarts it if it ever exits. It needs
-the sudoers rule from Setup step 3, since there is no terminal to type a
-sudo password into. Check the rule with
-`sudo -n /opt/local/sbin/openvpn2 --version` — it must not prompt.
+the sudoers rule from Setup step 4, since there is no terminal to type a
+sudo password into. Check the rule with `sudo -n <openvpn path> --version`
+— it must not prompt.
 
-Edit the paths in the plist if your username or checkout location differ,
-then install and start it:
+The plist doesn't set `VPN_PROFILE` etc., so the script's defaults apply;
+add them to its `EnvironmentVariables` if yours differ (likewise
+`OP_ACCOUNT` if the 1Password app has several accounts). Edit the paths in
+the plist if your username or checkout location differ, then install and
+start it:
 
 ```
 cp local.startopenvpn.plist ~/Library/LaunchAgents/
@@ -221,7 +259,21 @@ launchctl bootout gui/$(id -u)/local.startopenvpn          # stop until next log
 ```
 
 To remove it for good, `bootout` and then delete the plist from
-`~/Library/LaunchAgents/`.
+`~/Library/LaunchAgents/`. After editing the installed plist, `bootout`
+and `bootstrap` again — `kickstart` doesn't reload it.
+
+Troubleshooting:
+
+- `Could not find service "local.startopenvpn"` — it isn't bootstrapped
+  yet; run the `cp` and `launchctl bootstrap` above.
+- `required binary not found` — `op` or openvpn isn't on the plist's
+  `PATH`; add its directory there.
+- `could not get OTP from 1Password` with `No accounts configured` or
+  `not currently signed in` — see Setup step 2. If `op` works in a
+  terminal but not under launchd, macOS may be blocking `op` itself from
+  the app data: add the `op` binary (resolve its real path with
+  `readlink -f "$(command -v op)"`) to Full Disk Access, and again after
+  each upgrade, since the path changes.
 
 How reconnects work:
 
