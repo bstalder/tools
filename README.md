@@ -300,3 +300,57 @@ How reconnects work:
   disk) would let anyone who compromises the machine obtain both auth
   factors — the once-per-day biometric approval is the deliberate
   trade-off.
+
+## astroseq.sh
+
+Take a sequence of RAW exposures on a USB-tethered Canon EOS with gphoto2.
+Tested with a Canon EOS R6 Mark III and libgphoto2 2.5.34.
+
+```
+astroseq.sh NFRAMES EXPTIME [OUTDIR]
+```
+
+- Mode dial on **M**: EXPTIME is a camera shutter speed (`30`, `15`, `1/2`)
+  and the camera times it.
+- Mode dial on **B**: EXPTIME is whole seconds (`120`) and the Mac times it,
+  opening the shutter with `eosremoterelease="Press Full MF"` and closing it
+  with `Release` (`Release Full` leaves the R6 Mark III's shutter open).
+- Aperture, ISO, white balance and focus stay as set on the camera.
+- Frames are saved as `OUTDIR/<UTC start>_<seq>.cr3` (OUTDIR defaults to
+  `~/Pictures/astro/<date>`), and each frame's EXIF (start time, exposure,
+  f-number, ISO, camera temperature, shutter mode) is appended to
+  `OUTDIR/log.csv`.
+- A failed frame is retried once. Ctrl-C in Bulb mode closes the shutter
+  before exiting. `caffeinate` keeps the Mac awake during the run.
+
+## astrofocus.sh
+
+A focus meter for focusing a tethered Canon EOS by hand. Each reading takes
+a 5x zoomed live-view frame (a 1:1-pixel 1392×928 crop on the R6 Mark III)
+and prints a sharpness score; turn the focus ring for the highest score.
+
+```
+astrofocus.sh -p [-o OUTDIR]                       # save an unzoomed frame to pick a star
+astrofocus.sh [-x X -y Y] [-n COUNT] [-o OUTDIR]   # meter COUNT times (default: until Ctrl-C)
+```
+
+- `-x`/`-y` center the zoom box on a full-frame pixel (of 6960×4640), such
+  as a bright star; multiply pixel coordinates on the `-p` frame (960×640)
+  by 7.25. Sensor and zoom-box sizes for the R6 Mark III are set at the top
+  of the script.
+- The score is the mean squared gradient of the green channel, computed with
+  `sips`, `od` and `awk`. A reading takes about 5 s.
+- Zoomed frames are kept in OUTDIR. Ctrl-C turns live view off and reports
+  the best frame.
+- Focus isn't motor-driven: with an EF 8-15mm on the R6 Mark III,
+  `manualfocusdrive` Near steps jump most of the way to close focus and Far
+  steps aren't repeatable.
+
+### Requirements (both scripts)
+
+- gphoto2 with libgphoto2 2.5.34 or newer for the R6 Mark III
+  (`brew install gphoto2`); 2.5.27 doesn't know the camera
+- exiftool, for astroseq.sh's log
+- On macOS both scripts kill `ptpcamerad` and `mscamerad-xpc` before each
+  gphoto2 call, because those daemons grab the camera whenever gphoto2
+  releases it.
